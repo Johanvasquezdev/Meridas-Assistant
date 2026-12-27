@@ -34,7 +34,6 @@ interface WidgetConfig {
 export default function WidgetSettingsPage() {
   const api = useApi();
   const [config, setConfig] = useState<WidgetConfig | null>(null);
-  const [apiKey, setApiKey] = useState<string>('mrd_live_8f3b299ae71a45cd90bc');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -51,10 +50,7 @@ export default function WidgetSettingsPage() {
       ]);
       
       setConfig(configRes.data);
-      const keysRes = await api.get('/auth/keys');
-      if (keysRes.data?.apiKey) {
-        setApiKey(keysRes.data.apiKey);
-      }
+
     } catch (err) {
       console.error('Failed to fetch widget settings', err);
       // Fallback configuration if unseeded
@@ -87,45 +83,6 @@ export default function WidgetSettingsPage() {
       setSaving(false);
     }
   };
-
-  const copyEmbedCode = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://meridas.ai';
-    const code = `<script 
-  src="${origin}/widget/meridas-widget.js" 
-  data-api-key="${apiKey}" 
-  defer
-></script>`;
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-    toast('Embed snippet copied to clipboard');
-  };
-
-  useEffect(() => {
-    if (!apiKey || typeof window === 'undefined') return;
-
-    // Clean up any existing instances
-    const existingScript = document.getElementById('mrd-widget-script') || document.getElementById('smk-widget-script');
-    if (existingScript) existingScript.remove();
-
-    const existingHost = document.getElementById('meridas-widget-host') || document.getElementById('supportmind-widget-host');
-    if (existingHost) existingHost.remove();
-
-    const script = document.createElement('script');
-    script.id = 'mrd-widget-script';
-    script.src = '/widget/meridas-widget.js';
-    script.setAttribute('data-api-key', apiKey);
-    script.setAttribute('data-backend-url', API_BASE_URL);
-    script.async = true;
-    
-    document.body.appendChild(script);
-
-    return () => {
-      script.remove();
-      const host = document.getElementById('meridas-widget-host') || document.getElementById('supportmind-widget-host');
-      if (host) host.remove();
-    };
-  }, [apiKey]);
 
   if (loading) {
     return (
@@ -258,35 +215,18 @@ export default function WidgetSettingsPage() {
                 <Code className="w-5 h-5 text-[#C9A227]" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-[#F7F3EA]">Direct Embed Snippet</h2>
-                <p className="text-xs text-[#8C8A94]">Zero-dependency script tag. Encapsulated inside shadow DOM.</p>
+                <h2 className="text-lg font-semibold text-[#F7F3EA]">Browser Embedding</h2>
+                <p className="text-xs text-[#8C8A94]">Requires a separate scoped widget credential.</p>
               </div>
             </div>
             <div className="p-6 space-y-4">
               <p className="text-xs text-[#8C8A94] leading-relaxed">
-                Paste this script into the HTML <code className="bg-[#151417] border border-[#2A2832] px-1.5 py-0.5 rounded text-[#F7F3EA] font-mono">&lt;body&gt;</code> or <code className="bg-[#151417] border border-[#2A2832] px-1.5 py-0.5 rounded text-[#F7F3EA] font-mono">&lt;head&gt;</code> of any internal tool, admin dashboard, or knowledge base.
+                Browser embedding is unavailable in this release pending a scoped widget credential. Keep workspace ingress API keys server-side.
               </p>
-              <div className="relative group">
-                <pre className="bg-[#151417] border border-[#2A2832] rounded-[10px] p-5 overflow-x-auto text-xs text-[#C9A227] font-mono leading-relaxed">
-{`<script 
-  src="${typeof window !== 'undefined' ? window.location.origin : 'https://meridas.ai'}/widget/meridas-widget.js" 
-  data-api-key="${apiKey}" 
-  defer
-></script>`}
-                </pre>
-                <button 
-                  onClick={copyEmbedCode}
-                  className="absolute top-3 right-3 p-2 bg-[#1C1B20] border border-[#2A2832] hover:border-[#C9A227]/50 rounded-[6px] text-[#8C8A94] hover:text-[#C9A227] transition-all cursor-pointer"
-                  title="Copy Embed Snippet"
-                >
-                  {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
-              
               <div className="flex items-start gap-3 p-4 bg-[#151417] border border-[#C9A227]/30 rounded-[10px]">
                 <ShieldCheck className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#8C8A94] leading-relaxed">
-                  <strong className="text-[#F7F3EA]">Cryptographic Boundary:</strong> Requests originate strictly over HTTPS. Origin verification and rate limiting are enforced server-side.
+                  <strong className="text-[#F7F3EA]">Cryptographic Boundary:</strong> Do not publish your workspace ingress key in a browser or public configuration.
                 </p>
               </div>
             </div>

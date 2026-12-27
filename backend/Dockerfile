@@ -1,29 +1,14 @@
-FROM node:18-alpine
-
+FROM node:24-bookworm-slim
 WORKDIR /app
-
-# Install dependencies
-COPY package*.json ./
-RUN npm ci --only=production
-
-# Copy source code
-COPY . .
-
-# Generate Prisma client
-RUN npx prisma generate
-
-# Build the application
-RUN npm run build
-
-# Create uploads directory
-RUN mkdir -p uploads
-
-# Expose port
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
+RUN npm ci --workspace backend --include-workspace-root=false
+COPY --chown=node:node backend/ backend/
+RUN npm run prisma:generate --workspace backend && npm run build --workspace backend
+ENV NODE_ENV=production
+WORKDIR /app/backend
+USER node
 EXPOSE 3001
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:3001/health || exit 1
-
-# Start the application
 CMD ["npm", "run", "start:prod"]

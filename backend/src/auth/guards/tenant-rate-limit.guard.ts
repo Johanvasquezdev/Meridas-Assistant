@@ -43,8 +43,12 @@ export class TenantRateLimitGuard implements CanActivate {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly config: ConfigService) {
-    this.windowMs = this.config.get<number>('RATE_LIMIT_WINDOW_MS') ?? DEFAULT_WINDOW_MS;
-    this.maxRequests = this.config.get<number>('RATE_LIMIT_MAX_REQUESTS') ?? DEFAULT_MAX_REQUESTS;
+    this.windowMs = Number(this.config.get('RATE_LIMIT_WINDOW_MS') ?? DEFAULT_WINDOW_MS);
+    this.maxRequests = Number(this.config.get('RATE_LIMIT_MAX_REQUESTS') ?? DEFAULT_MAX_REQUESTS);
+    if (!Number.isSafeInteger(this.windowMs) || this.windowMs < 1000 ||
+        !Number.isSafeInteger(this.maxRequests) || this.maxRequests < 1) {
+      throw new Error('Invalid tenant rate-limit configuration');
+    }
 
     // Periodic cleanup of stale tenant buckets
     this.cleanupTimer = setInterval(() => this.cleanup(), CLEANUP_INTERVAL_MS);

@@ -57,34 +57,19 @@ interface NavGroup {
 }
 
 export default function ApiReferencePage() {
-  const api = useApi();
   const { show: toast } = useToast();
-  const [apiKey, setApiKey] = useState('mrd_live_8f3b299ae71a45cd90bc');
+  const apiKey = 'YOUR_SERVER_SIDE_API_KEY';
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<DocSection>('getting-started');
   const [codeLang, setCodeLang] = useState<'curl' | 'ts' | 'py'>('curl');
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const keysRes = await api.get('/auth/keys');
-        if (keysRes.data?.apiKey) {
-          setApiKey(keysRes.data.apiKey);
-        }
-      } catch (err) {
-        console.warn('Using seeded institutional API token');
-      }
-    }
-    fetchData();
-  }, []);
 
   const copyToClipboard = (text: string, id: string, isKey = false) => {
     navigator.clipboard.writeText(text);
     if (isKey) {
       setCopiedKey(true);
       setTimeout(() => setCopiedKey(false), 2000);
-      toast('API key copied to clipboard');
+      toast('API key placeholder copied to clipboard');
     } else {
       setCopiedSnippet(id);
       setTimeout(() => setCopiedSnippet(null), 2000);
@@ -161,8 +146,8 @@ export default function ApiReferencePage() {
                 <Key className="w-4 h-4 text-[#C9A227]" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#F7F3EA]">Active Tenant Ingress Token</h3>
-                <p className="text-xs text-[#8C8A94]">Scoped to your isolated operational knowledge vault</p>
+                <h3 className="text-sm font-semibold text-[#F7F3EA]">Server-side API key placeholder</h3>
+                <p className="text-xs text-[#8C8A94]">Create and copy the real key once in Settings. Never expose it in browser code.</p>
               </div>
             </div>
             
@@ -400,7 +385,7 @@ print(f"Answer: {data.get('answer')}")`}
                 <h2 className="text-2xl font-bold text-[#F7F3EA]">Authentication &amp; Cryptography</h2>
                 <p className="text-sm text-[#8C8A94] leading-relaxed">
                   All requests to the MERIDAS REST API must be authenticated using an enterprise ingress key.
-                  Raw keys follow the prefix standard <code className="text-[#C9A227]">mrd_live_&lt;32 hex chars&gt;</code> and are
+                  Raw keys follow the prefix standard <code className="text-[#C9A227]">mrd_live_&lt;64 hex chars&gt;</code> and are
                   hashed via SHA-256 upon generation.
                 </p>
               </div>
@@ -516,94 +501,11 @@ print(f"Answer: {data.get('answer')}")`}
             </div>
           )}
 
-          {/* 4. WIDGET INTEGRATION */}
           {activeSection === 'widget-integration' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="space-y-2">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#C9A227] font-bold">Client Embed</span>
-                <h2 className="text-2xl font-bold text-[#F7F3EA]">Embeddable Verification Widget</h2>
-                <p className="text-sm text-[#8C8A94] leading-relaxed">
-                  Embed MERIDAS directly into internal portals, Confluence, back-office tools, or service dashboards
-                  using a single, zero-dependency script tag.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#8C8A94]">
-                    HTML Installation Snippet
-                  </h3>
-                  <button
-                    onClick={() => copyToClipboard(
-                      `<script \n  src="${typeof window !== 'undefined' ? window.location.origin : 'https://meridas.ai'}/widget/meridas-widget.js" \n  data-api-key="${apiKey}" \n  defer\n></script>`,
-                      'widget-code'
-                    )}
-                    className="flex items-center gap-1.5 text-xs text-[#8C8A94] hover:text-[#C9A227] transition-colors cursor-pointer"
-                  >
-                    {copiedSnippet === 'widget-code' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>Copy Snippet</span>
-                  </button>
-                </div>
-                <div className="bg-[#151417] border border-[#2A2832] rounded-[12px] p-5 font-mono text-xs text-[#DFB943] leading-relaxed overflow-x-auto">
-{`<script 
-  src="${typeof window !== 'undefined' ? window.location.origin : 'https://meridas.ai'}/widget/meridas-widget.js" 
-  data-api-key="${apiKey}" 
-  defer
-></script>`}
-                </div>
-              </div>
-
-              {/* Attributes table */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#8C8A94]">
-                  Script Configuration Attributes
-                </h3>
-                <div className="border border-[#2A2832] rounded-[12px] overflow-hidden bg-[#1C1B20]">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#151417] border-b border-[#2A2832] text-[#8C8A94] font-mono">
-                      <tr>
-                        <th className="py-2.5 px-4">Attribute</th>
-                        <th className="py-2.5 px-4">Type</th>
-                        <th className="py-2.5 px-4">Default</th>
-                        <th className="py-2.5 px-4">Description</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#2A2832] text-[#F7F3EA]">
-                      <tr>
-                        <td className="py-3 px-4 font-mono text-[#DFB943]">data-api-key</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">string</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">Required</td>
-                        <td className="py-3 px-4 text-[#8C8A94]">Your workspace ingress key (e.g. mrd_live_...).</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-4 font-mono text-[#DFB943]">data-backend-url</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">string</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">http://localhost:3001</td>
-                        <td className="py-3 px-4 text-[#8C8A94]">Target MERIDAS API backend host.</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-4 font-mono text-[#DFB943]">data-position</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">&quot;bottom-right&quot; | &quot;bottom-left&quot;</td>
-                        <td className="py-3 px-4 font-mono text-[#8C8A94]">&quot;bottom-right&quot;</td>
-                        <td className="py-3 px-4 text-[#8C8A94]">Viewport docking position for the launcher.</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between p-4 rounded-[12px] border border-[#2A2832] bg-[#1C1B20]">
-                <div>
-                  <h4 className="text-xs font-bold text-[#F7F3EA]">Custom Branding &amp; Welcome Directive</h4>
-                  <p className="text-xs text-[#8C8A94] mt-0.5">Customize accent hex colors, console titles, and placeholders without touching code.</p>
-                </div>
-                <Link
-                  href="/dashboard/settings/widget"
-                  className="px-4 py-2 rounded-[8px] bg-[#9E1B32] hover:bg-[#BA243F] text-[#F7F3EA] text-xs font-mono font-bold uppercase tracking-wider transition-all whitespace-nowrap"
-                >
-                  Open Widget Studio →
-                </Link>
-              </div>
+            <div className="space-y-4 rounded-[14px] border border-[#2A2832] bg-[#1C1B20] p-5">
+              <h2 className="text-xl font-bold text-[#F7F3EA]">Widget integration</h2>
+              <p className="text-sm text-[#8C8A94]">Browser embedding is not enabled for this release. The workspace ingress key must never be placed in HTML, client-side JavaScript, or public configuration. Server-side integrations can use the authenticated REST API.</p>
+              <Link href="/dashboard/settings/widget" className="text-[#C9A227]">Configure widget appearance →</Link>
             </div>
           )}
 

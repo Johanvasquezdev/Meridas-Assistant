@@ -11,7 +11,7 @@ export default clerkMiddleware(async (auth, req) => {
   if (isProtectedRoute(req)) {
     await auth.protect();
   }
-}, { clockSkewInMs: 1000 * 60 * 60 * 24 * 365 * 5 });
+}, { clockSkewInMs: 5000 });
 
 export const config = {
   matcher: [

@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import { TenantRateLimitGuard } from '../auth/guards/tenant-rate-limit.guard';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
 import { ClerkAuthGuard } from '../auth/guards/clerk-auth.guard';
 import { SearchDto, SuggestDto } from './dto/search.dto';
 import { SearchService } from './search.service';
 
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, TenantRateLimitGuard)
 @Controller('search')
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}

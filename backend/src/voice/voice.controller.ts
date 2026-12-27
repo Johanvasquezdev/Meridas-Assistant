@@ -13,6 +13,7 @@ import { Response } from 'express';
 import { IsString, IsUUID, MaxLength } from 'class-validator';
 import { VoiceService } from './voice.service';
 import { ClerkAuthGuard } from '../auth/guards/clerk-auth.guard';
+import { TenantRateLimitGuard } from '../auth/guards/tenant-rate-limit.guard';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
 
 class SynthesizeDto {
@@ -26,13 +27,13 @@ class SummarizeDto {
   documentId: string;
 }
 
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, TenantRateLimitGuard)
 @Controller('voice')
 export class VoiceController {
   constructor(private readonly voiceService: VoiceService) {}
 
   @Post('transcribe')
-  @UseInterceptors(FileInterceptor('audio'))
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: 10 * 1024 * 1024 } }))
   async transcribe(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('Audio file is required');
@@ -86,7 +87,7 @@ export class VoiceController {
   }
 
   @Post('search')
-  @UseInterceptors(FileInterceptor('audio'))
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: 10 * 1024 * 1024 } }))
   async search(
     @CurrentTenant() tenantId: string,
     @UploadedFile() file: Express.Multer.File,

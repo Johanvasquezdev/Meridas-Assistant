@@ -7,11 +7,10 @@ import { TenantRateLimitGuard } from './guards/tenant-rate-limit.guard';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 import { PrismaModule } from '../prisma/prisma.module';
-import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthController } from './auth.controller';
 
 @Module({
-  imports: [PassportModule, PrismaModule, NotificationsModule],
+  imports: [PassportModule, PrismaModule],
   controllers: [AuthController],
   providers: [
     JwtStrategy,
