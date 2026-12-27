@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { verifyToken } from '@clerk/backend';
 import { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
-import { hashApiKey } from '../api-key.util';
+import { generateApiKey } from '../api-key.util';
 
 type ClerkRequest = Request & {
   user?: {
@@ -44,29 +44,38 @@ export class ClerkAuthGuard implements CanActivate {
     }
 
     try {
-      const verified = await verifyToken(token, { secretKey, clockSkewInMs: 1000 * 60 * 60 * 24 * 365 * 5 });
+      const production = this.config.get<string>('NODE_ENV') === 'production';
+      const origins = (this.config.get<string>('CLERK_AUTHORIZED_PARTIES') || this.config.get<string>('FRONTEND_URL') || '').split(',').map(value => value.trim()).filter(Boolean);
+      if (production && origins.length === 0) {
+        throw new UnauthorizedException('Clerk authorized parties are not configured');
+      }
+      const verified = await verifyToken(token, {
+        secretKey,
+        clockSkewInMs: 5000,
+        ...(origins.length ? { authorizedParties: origins } : {}),
+      });
+      if (production && (!verified.azp || !origins.includes(String(verified.azp)))) {
+        throw new UnauthorizedException('Unauthorized token origin');
+      }
       const userId = String(verified.sub ?? '');
 
       if (!userId) {
         throw new UnauthorizedException('Invalid Clerk token');
       }
 
-      const email = typeof verified.email === 'string' ? verified.email : `clerk-${userId}@temp.com`;
-      const tenantId = await this.resolveTenantId(userId, email);
+      const email = typeof verified.email === 'string' ? verified.email : undefined;
+      const tenantId = await this.resolveTenantId(userId);
 
       request.user = {
         authType: 'clerk',
         userId,
-        email: email !== `clerk-${userId}@temp.com` ? email : undefined,
+        email,
         tenantId,
       };
 
       return true;
     } catch (e) {
-      this.logger.error('Auth Guard Error:', e);
-      if (e instanceof Error) {
-        this.logger.error(e.stack);
-      }
+      this.logger.warn('Authentication or workspace resolution failed');
       throw new UnauthorizedException('Authentication failed');
     }
   }
@@ -82,65 +91,41 @@ export class ClerkAuthGuard implements CanActivate {
     return token;
   }
 
-  private async resolveTenantId(userId: string, email: string): Promise<string> {
-    // 1. Try to find the user by clerkId OR email
-    const existingUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          { clerkId: userId },
-          { email: email }
-        ]
-      },
-      select: { tenantId: true, id: true, clerkId: true }
+  private async resolveTenantId(userId: string): Promise<string> {
+    // A Clerk subject is immutable; emails and supplied tenant IDs are not identity proof.
+    const existing = await this.prisma.user.findUnique({
+      where: { clerkId: userId },
+      select: { tenantId: true },
     });
+    if (existing) return existing.tenantId;
 
-    if (existingUser) {
-      // If found by email but missing clerkId, update it (Migration Case)
-      if (!existingUser.clerkId) {
-        await this.prisma.user.update({
-          where: { id: existingUser.id },
-          data: { clerkId: userId }
-        });
-      }
-      return existingUser.tenantId;
+    // Production admission requires explicit enrollment in Clerk before enabling provisioning.
+    if (this.config.get<string>('NODE_ENV') === 'production' &&
+        this.config.get<string>('ALLOW_WORKSPACE_PROVISIONING') !== 'true') {
+      throw new UnauthorizedException('Workspace enrollment required');
     }
-
-    // 2. Check for DEFAULT_TENANT_ID as a fallback
-    const configuredTenantId = this.config.get<string>('DEFAULT_TENANT_ID');
-    if (configuredTenantId && configuredTenantId !== 'null' && configuredTenantId !== '') {
-      const tenant = await this.prisma.tenant.findUnique({
-        where: { id: configuredTenantId },
-        select: { id: true },
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          clerkId: userId,
+          email: `clerk-${userId}@users.invalid`,
+          tenant: { create: {
+            name: `User ${userId.slice(0, 8)} Workspace`,
+            apiKeyHash: generateApiKey().hash,
+          } },
+        },
+        select: { tenantId: true },
       });
-      if (tenant) {
-        await this.prisma.user.create({
-          data: {
-            clerkId: userId,
-            email,
-            tenantId: tenant.id,
-          },
-        });
-        return tenant.id;
-      }
+      return user.tenantId;
+    } catch (error) {
+      // Concurrent first requests cannot leave orphan workspaces; nested creation is atomic.
+      if ((error as { code?: string })?.code !== 'P2002') throw error;
+      const winner = await this.prisma.user.findUnique({
+        where: { clerkId: userId },
+        select: { tenantId: true },
+      });
+      if (!winner) throw error;
+      return winner.tenantId;
     }
-
-    // 3. Create a new Tenant for this new User (Pure Multi-tenancy)
-    const newTenant = await this.prisma.tenant.create({
-      data: {
-        name: `User ${userId.substring(0, 8)} Workspace`,
-        apiKeyHash: hashApiKey(`clerk-${userId}-${Date.now()}`),
-      },
-      select: { id: true },
-    });
-
-    await this.prisma.user.create({
-      data: {
-        clerkId: userId,
-        email,
-        tenantId: newTenant.id,
-      },
-    });
-
-    return newTenant.id;
   }
 }

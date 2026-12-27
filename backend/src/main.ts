@@ -16,10 +16,18 @@ async function bootstrap() {
   app.use(helmet({
     contentSecurityPolicy: process.env.NODE_ENV === 'development' ? false : undefined,
   }));
+  const production = config.get<string>('NODE_ENV') === 'production';
+  const origins = [config.get<string>('FRONTEND_URL'), config.get<string>('CORS_ALLOWED_ORIGINS')]
+    .filter(Boolean).join(',').split(',').map(value => value.trim()).filter(Boolean);
+  if (!production) origins.push('http://localhost:3000');
+  if (production && (!origins.length || origins.some(origin => {
+    try { const parsed = new URL(origin); return parsed.protocol !== 'https:' || parsed.origin !== origin; }
+    catch { return true; }
+  }))) throw new Error('Production CORS requires exact HTTPS frontend origins');
   app.enableCors({
-    origin: true,
+    origin: (origin, callback) => callback(null, !origin || origins.includes(origin)),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-    credentials: true,
+    credentials: false,
     allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
   });
 
@@ -32,7 +40,7 @@ async function bootstrap() {
   );
 
   const port = config.get<number>('PORT') ?? 3001;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`[MERIDAS] Backend server successfully listening on http://localhost:${port}`);
 }
 

@@ -13,9 +13,9 @@ describe('api-key.util', () => {
       expect(typeof hash).toBe('string');
     });
 
-    it('should prefix raw key with smk_live_', () => {
+    it('should prefix raw key with mrd_live_', () => {
       const { raw } = generateApiKey();
-      expect(raw.startsWith('smk_live_')).toBe(true);
+      expect(raw.startsWith('mrd_live_')).toBe(true);
     });
 
     it('should generate a 64-char hex hash (SHA-256)', () => {
@@ -42,7 +42,7 @@ describe('api-key.util', () => {
 
   describe('hashApiKey', () => {
     it('should be deterministic — same input always produces same output', () => {
-      const key = 'smk_live_test1234567890abcdef';
+      const key = 'mrd_live_test1234567890abcdef';
       expect(hashApiKey(key)).toBe(hashApiKey(key));
     });
 

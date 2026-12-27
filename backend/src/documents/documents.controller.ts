@@ -15,12 +15,13 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { ClerkAuthGuard } from '../auth/guards/clerk-auth.guard';
+import { TenantRateLimitGuard } from '../auth/guards/tenant-rate-limit.guard';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
 import { FileTextService } from './file-text.service';
 import { TablesService } from './tables.service';
 import { InsightsService } from './insights.service';
 
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, TenantRateLimitGuard)
 @Controller('documents')
 export class DocumentsController {
   constructor(

@@ -3,17 +3,38 @@
 import Link from "next/link";
 import { UserProfile, useUser } from "@clerk/nextjs";
 import { Check, Copy, Key, Mail, RefreshCw, Shield, Lock, Compass, ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useApi } from "@/hooks/use-api";
 import { clerkUserProfileAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
 
 export default function SettingsPage() {
   const { user } = useUser();
-  const [apiKey] = useState("mrd_live_8f3b299ae71a45cd90bc");
+  const api = useApi();
+  const [apiKey, setApiKey] = useState("");
+  const [rawKey, setRawKey] = useState(false);
+  const [keyError, setKeyError] = useState("");
+  const [rotating, setRotating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
+  useEffect(() => {
+    if (!user) return;
+    api.get('/auth/keys').then(res => setApiKey(res.data.apiKey || '')).catch(() => setKeyError('Unable to load the ingress key.'));
+  }, [api, user]);
+  const rotateKey = async () => {
+    if (!window.confirm('Rotate the workspace ingress key? Existing integrations will stop working immediately.')) return;
+    setRotating(true);
+    setKeyError('');
+    try {
+      const res = await api.post('/auth/keys/regenerate');
+      setApiKey(res.data.apiKey);
+      setRawKey(true);
+    } catch { setKeyError('Unable to rotate the key.'); }
+    finally { setRotating(false); }
+  };
   const handleCopy = () => {
+    if (!rawKey) return;
     navigator.clipboard.writeText(apiKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -77,11 +98,12 @@ export default function SettingsPage() {
           </p>
           <div className="flex items-center gap-2">
             <div className="flex-1 rounded-[10px] border border-[#2A2832] bg-[#151417] px-4 py-2.5 font-mono text-xs text-[#F7F3EA] select-all">
-              {apiKey}
+              {apiKey || "Key unavailable"}
             </div>
             <button
               type="button"
               onClick={handleCopy}
+              disabled={!rawKey}
               className={cn(
                 "flex size-10 items-center justify-center rounded-[8px] border border-[#2A2832] bg-[#151417] text-[#F7F3EA] transition-all hover:border-[#C9A227]/40 hover:text-[#C9A227]",
                 copied && "border-[#C9A227] text-[#C9A227]",
@@ -94,13 +116,17 @@ export default function SettingsPage() {
               type="button"
               className="flex size-10 items-center justify-center rounded-[8px] border border-[#2A2832] bg-[#151417] text-[#8C8A94] transition-all hover:border-[#C9A227]/40 hover:text-[#F7F3EA]"
               title="Rotate Ingress Key"
+              onClick={rotateKey}
+              disabled={rotating}
             >
               <RefreshCw className="size-4" />
             </button>
           </div>
+          {keyError && <p role="alert" className="text-sm text-red-400">{keyError}</p>}
+          {rawKey && <p className="text-xs text-[#DFB943]">Copy and store this key securely now; it will not be displayed again.</p>}
           <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#8C8A94]">
             <Lock className="size-3 text-[#C9A227]" />
-            <span>Authorized for authenticated Bearer and x-api-key headers only. Never commit to public repositories.</span>
+            <span>Server-side x-api-key integrations only. Never embed in browser code or commit to a repository.</span>
           </div>
         </div>
       </section>
@@ -118,7 +144,7 @@ export default function SettingsPage() {
             <div className="space-y-1">
               <h4 className="font-sans text-sm font-bold text-[#F7F3EA]">Meridas assistant</h4>
               <p className="font-sans text-xs text-[#8C8A94] leading-relaxed max-w-xl">
-                Add the Meridas assistant to your company website, intranet, or portal. Customize the theme, greeting, and launcher position.
+                Configure the widget appearance and greeting. Browser installation requires scoped widget credentials, not the workspace ingress key.
               </p>
             </div>
             <Link
@@ -143,7 +169,7 @@ export default function SettingsPage() {
         <div className="space-y-3 rounded-[16px] border border-[#2A2832] bg-[#1C1B20] p-6 shadow-xl">
           {[
             ["User Authentication", "Secure SSO / Login Protection"],
-            ["API Key Security", "Encrypted & Hashed Server-Side"],
+            ["API Key Security", "Hashed Server-Side"],
             ["Workspace Privacy", "Strict Data Isolation per Company"],
             ["Sensitive Data Masking", "Automatic IP & MAC Redaction Enabled"],
           ].map(([label, value]) => (

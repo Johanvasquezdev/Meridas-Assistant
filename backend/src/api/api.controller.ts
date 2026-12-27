@@ -10,6 +10,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiKeyAuthGuard } from '../auth/guards/api-key-auth.guard';
+import { TenantRateLimitGuard } from '../auth/guards/tenant-rate-limit.guard';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
 import { ApiService } from './api.service';
 import { ApiChatDto } from './dto/api-chat.dto';
@@ -17,7 +18,7 @@ import { ApiSearchDto } from './dto/api-search.dto';
 import { ApiLoggingInterceptor } from './api-logging.interceptor';
 
 @Controller('api/v1')
-@UseGuards(ApiKeyAuthGuard)
+@UseGuards(ApiKeyAuthGuard, TenantRateLimitGuard)
 @UseInterceptors(ApiLoggingInterceptor)
 export class ApiController {
   constructor(private readonly apiService: ApiService) {}

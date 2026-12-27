@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiKeyAuthGuard } from '../auth/guards/api-key-auth.guard';
 import { ClerkAuthGuard } from '../auth/guards/clerk-auth.guard';
+import { TenantRateLimitGuard } from '../auth/guards/tenant-rate-limit.guard';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
 import { WidgetService } from './widget.service';
 import { WidgetConfigService } from './widget-config.service';
@@ -19,7 +20,7 @@ import { WidgetConfigDto } from './dto/widget-config.dto';
 // ─── Widget Routes (API-key auth, external origins) ─────────────────────────
 
 @Controller('widget')
-@UseGuards(ApiKeyAuthGuard)
+@UseGuards(ApiKeyAuthGuard, TenantRateLimitGuard)
 export class WidgetController {
   constructor(
     private readonly widgetService: WidgetService,
@@ -51,7 +52,7 @@ export class WidgetController {
 // ─── Widget Admin Routes (Clerk auth, dashboard users) ──────────────────────
 
 @Controller('widget-admin')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, TenantRateLimitGuard)
 export class WidgetAdminController {
   constructor(private readonly widgetConfigService: WidgetConfigService) {}
 
