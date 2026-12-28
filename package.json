@@ -35,12 +35,49 @@
   "private": true,
   "license": "UNLICENSED",
   "overrides": {
-    "postcss": "^8.5.10",
+    "postcss": "^8.5.35",
     "picomatch": "^4.0.4",
-    "minimatch": "^9.0.7",
-    "glob": "^11.0.0",
     "ajv": "^8.18.0",
-    "file-type": "^21.4.0"
+    "file-type": "21.3.4",
+    "multer": "^2.5.0",
+    "axios": "^1.23.0",
+    "terser@5": "5.51.4",
+    "proxy-addr@2": "2.0.8",
+    "postcss-selector-parser@6": "6.1.6",
+    "browserslist@4": "4.28.7",
+    "js-cookie@3": "3.0.8",
+    "brace-expansion@1": "1.1.22",
+    "ws@8": "8.23.4",
+    "semver@6": "6.3.2",
+    "qs@6": "6.17.2",
+    "baseline-browser-mapping@2": "2.11.46",
+    "brace-expansion@5": "5.1.6",
+    "body-parser@2": "2.4.0",
+    "shell-quote@1": "1.12.1",
+    "@humanfs/node@0.16": "0.16.8",
+    "js-yaml@4": "4.3.3",
+    "es-toolkit@1": "1.54.0",
+    "cross-spawn@7": "7.1.2",
+    "handlebars@4": "4.7.10",
+    "fast-uri@3": "3.1.9",
+    "js-yaml@3": "3.15.3",
+    "zod": "4.6.7",
+    "glob@13": "14.0.9",
+    "minimatch@9": "11.0.28",
+    "minimatch@10": "11.0.28",
+    "@babel/core@7": "7.29.6",
+    "@eslint/eslintrc": {
+      "minimatch": "3.1.5"
+    },
+    "eslint": {
+      "minimatch": "3.1.5"
+    },
+    "eslint-plugin-import": {
+      "minimatch": "3.1.5"
+    },
+    "eslint-plugin-react": {
+      "minimatch": "3.1.5"
+    }
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
