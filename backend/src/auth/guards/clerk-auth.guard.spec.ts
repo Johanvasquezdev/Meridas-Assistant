@@ -29,7 +29,7 @@ describe('production Clerk workspace isolation', () => {
     verify.mockResolvedValue({ sub: 'unmapped', azp: origin, email: 'existing@example.test' });
     const prisma = { user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() } };
     const guard = new ClerkAuthGuard(config as any, prisma as any);
-    await expect(guard.canActivate(request().context as any)).rejects.toThrow('Authentication failed');
+    await expect(guard.canActivate(request().context as any)).rejects.toMatchObject({ status: 403, response: { code: 'WORKSPACE_ENROLLMENT_REQUIRED' } });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
   it.each(['https://other.example.com', undefined])('rejects unauthorized or missing origin (%s)', async azp => {
@@ -69,7 +69,7 @@ describe('production Clerk workspace isolation', () => {
       verify.mockResolvedValue({ sub: 'unmapped-private-subject', azp: origin });
       const prisma = { user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() } };
       const guard = new ClerkAuthGuard(config as any, prisma as any);
-      await expect(guard.canActivate(request().context as any)).rejects.toThrow('Authentication failed');
+      await expect(guard.canActivate(request().context as any)).rejects.toMatchObject({ status: 403, response: { code: 'WORKSPACE_ENROLLMENT_REQUIRED' } });
       expect(prisma.user.create).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith('Clerk authorization rejected: workspace-enrollment-required');
       expect(JSON.stringify(warn.mock.calls)).not.toContain('unmapped-private-subject');

@@ -201,10 +201,10 @@ export class AnalyticsService {
     ]);
 
     const coveragePercentage = totalDocs > 0 ? (readyDocs / totalDocs) * 100 : 0;
-    const healthScore = totalDocs > 0 ? 100 - ((failedDocs / totalDocs) * 100) : 100;
+    const healthScore = totalDocs > 0 ? 100 - ((failedDocs / totalDocs) * 100) : null;
 
     return {
-      healthScore: Math.round(healthScore),
+      healthScore: healthScore === null ? null : Math.round(healthScore),
       coveragePercentage: Math.round(coveragePercentage),
       totalChunks,
       failedDocs,

@@ -30,6 +30,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/hooks/use-api";
+import { classifyFailure, type ApiFailure } from "@/lib/api-errors";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { VoiceMicButton } from "@/components/ui/VoiceMicButton";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
@@ -71,6 +72,9 @@ interface Message {
   createdAt: string;
   isStreaming?: boolean;
   isError?: boolean;
+  failure?: ApiFailure;
+  retryText?: string;
+  retryUserId?: string;
 }
 
 interface ConversationListItem {
@@ -387,7 +391,7 @@ export default function ChatPage() {
     try {
       const token = await getToken();
       if (!token) {
-        throw new Error("Authentication failed");
+        throw { failure: classifyFailure({ status: 401 }) };
       }
 
       const response = await fetch(
@@ -407,22 +411,18 @@ export default function ChatPage() {
       );
 
       if (!response.ok) {
-        if (response.status === 429) {
-          const data = await response.json().catch(() => ({}));
-          const retryAfter = data?.retryAfter ?? 60;
-          throw new Error(`Rate limited. Try again in ${retryAfter} seconds.`);
-        }
-        throw new Error(response.statusText || "Request failed");
+        const data = await response.json().catch(() => ({}));
+        throw { failure: classifyFailure({ status: response.status, data }) };
       }
-
       const reader = response.body?.getReader();
       if (!reader) {
-        throw new Error("Failed to read response");
+        throw { failure: classifyFailure({ status: 503, data: { code: "STREAM_INTERRUPTED" } }) };
       }
 
       const decoder = new TextDecoder();
       let fullContent = "";
       let buffer = "";
+      let terminalEvent = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -455,6 +455,7 @@ export default function ChatPage() {
               }
 
               if (data.type === "done") {
+                terminalEvent = true;
                 setConversationId(data.conversationId);
                 setMessages((prev) =>
                   prev.map((msg) =>
@@ -477,29 +478,12 @@ export default function ChatPage() {
               }
 
               if (data.type === "error") {
-                const isRateLimit =
-                  data.message?.toLowerCase().includes("rate limit") ||
-                  data.message?.toLowerCase().includes("busy") ||
-                  data.message?.toLowerCase().includes("429") ||
-                  data.message?.toLowerCase().includes("capacity");
-                const displayMsg = isRateLimit
-                  ? "The AI is currently processing many requests. Please wait about 10 seconds and try again."
-                  : "Something went wrong. Please try again.";
-
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === assistantId
-                      ? {
-                          ...msg,
-                          content: displayMsg,
-                          isStreaming: false,
-                          isError: true,
-                        }
-                      : msg
-                  )
-                );
+                terminalEvent = true;
+                const failure = classifyFailure({ status: typeof data.status === "number" ? data.status : 503, data });
+                setMessages((prev) => prev.map((msg) => msg.id === assistantId
+                  ? { ...msg, content: failure.detail, isStreaming: false, isError: true, failure, retryText: trimmed, retryUserId: userMessage.id } : msg));
                 setIsStreaming(false);
-                setError(data.message || "Stream error");
+                setError(failure.detail);
               }
             } catch (parseErr) {
               console.error("Failed to parse SSE message:", parseErr);
@@ -508,31 +492,13 @@ export default function ChatPage() {
           boundary = buffer.indexOf("\n\n");
         }
       }
-    } catch (err: any) {
-      console.error("Stream error:", err);
-      const isRateLimit =
-        err.message?.toLowerCase().includes("rate limit") ||
-        err.message?.toLowerCase().includes("busy") ||
-        err.message?.toLowerCase().includes("429") ||
-        err.message?.toLowerCase().includes("capacity");
-      const displayMsg = isRateLimit
-        ? "The AI is currently at capacity. Please take a 10-second break and try again!"
-        : err.message || "Something went wrong. Please try again.";
-
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === assistantId
-            ? {
-                ...msg,
-                content: displayMsg,
-                isStreaming: false,
-                isError: true,
-              }
-            : msg
-        )
-      );
+      if (!terminalEvent) throw { failure: classifyFailure({ status: 503, data: { code: "STREAM_INTERRUPTED" } }) };
+    } catch (err) {
+      const failure = (err as { failure?: ApiFailure })?.failure ?? classifyFailure({});
+      setMessages((prev) => prev.map((msg) => msg.id === assistantId
+        ? { ...msg, content: failure.detail, isStreaming: false, isError: true, failure, retryText: trimmed, retryUserId: userMessage.id } : msg));
       setIsStreaming(false);
-      setError(displayMsg);
+      setError(failure.detail);
     }
 
     inputRef.current?.focus();
@@ -543,9 +509,10 @@ export default function ChatPage() {
     await executeSend(input);
   };
 
-  const retryMessage = async (messageContent: string) => {
-    setMessages((prev) => prev.filter((msg) => !msg.isError));
-    await executeSend(messageContent);
+  const retryMessage = async (message: Message) => {
+    if (!message.failure?.retryable || !message.retryText) return;
+    setMessages((prev) => prev.filter((msg) => msg.id !== message.id && msg.id !== message.retryUserId));
+    await executeSend(message.retryText);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1018,7 +985,7 @@ export default function ChatPage() {
                       )}
 
                     {/* Assistant Message Actions: Listen, Copy */}
-                    {msg.role === "assistant" && !msg.isStreaming && (
+                    {msg.role === "assistant" && !msg.isStreaming && !msg.isError && (
                       <div className="mt-3.5 flex items-center justify-between border-t border-white/5 pt-2.5 font-sans">
                         <div className="flex items-center gap-2">
                           <button
@@ -1066,20 +1033,21 @@ export default function ChatPage() {
                         </div>
 
                         <span className="font-sans text-[11px] text-[#8C8A94]/70">
-                          Verified Response
+                          {msg.decisionState === "SUPPORTED" && (msg.context?.length ?? 0) > 0 ? "Evidence-backed response" : msg.decisionState === "CONDITIONAL" ? "Conditional response" : msg.decisionState === "CANNOT_ESTABLISH" ? "Not established" : "Response"}
                         </span>
                       </div>
                     )}
 
                     {/* Error Retry */}
-                    {msg.isError && (
-                      <button
-                        type="button"
-                        onClick={() => retryMessage(msg.content)}
-                        className="mt-3 font-sans text-xs text-red-400 hover:text-[#F7F3EA] transition-colors"
-                      >
-                        ↺ Retry inquiry
+                    {msg.isError && msg.failure?.retryable && (
+                      <button type="button" onClick={() => retryMessage(msg)} className="mt-3 font-sans text-xs text-red-400 hover:text-[#F7F3EA] transition-colors">
+                        Retry inquiry
                       </button>
+                    )}
+                    {msg.isError && msg.failure?.documents && (
+                      <Link href="/dashboard/documents" className="mt-3 inline-block font-sans text-xs text-[#C9A227] underline">
+                        Open Knowledge Vault
+                      </Link>
                     )}
                   </div>
 

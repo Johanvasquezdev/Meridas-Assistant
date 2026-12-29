@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useApi } from "@/hooks/use-api";
+import { apiFailure } from "@/lib/api-errors";
 import { useToast } from "@/components/ui/Toast";
 import {
   Scale,
@@ -128,10 +129,7 @@ export default function ConflictsPage() {
       setConflicts(conflictsRes.data);
       setHealthSummary(healthRes.data);
     } catch (err: any) {
-      const message =
-        err?.response?.status === 401 || err?.response?.status === 403
-          ? "Your session is not authorized to read this workspace. Sign out and back in, or ask your administrator to verify your workspace enrollment."
-          : "Unable to synchronize the conflict desk. Please retry.";
+      const message = apiFailure(err).detail;
       setHealthSummary(null);
       setConflicts([]);
       setLoadError(message);

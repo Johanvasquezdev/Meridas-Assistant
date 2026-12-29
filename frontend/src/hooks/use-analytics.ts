@@ -4,11 +4,13 @@ import { useCallback } from "react";
 import useSWR from "swr";
 import { useAuth } from "@clerk/nextjs";
 import { useApi } from "./use-api";
+import { apiFailure } from "@/lib/api-errors";
 
 export function useAnalytics() {
   const api = useApi();
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const ready = Boolean(isLoaded && isSignedIn);
+  const shouldRetryOnError = (error: unknown) => apiFailure(error).retryable;
 
   const fetcher = useCallback(
     async (url: string) => {
@@ -21,34 +23,34 @@ export function useAnalytics() {
     [api, getToken],
   );
 
-  const { data: overview, error: overviewError, isLoading: overviewLoading } = useSWR(
+  const { data: overview, error: overviewError, isLoading: overviewLoading, mutate: refreshOverview } = useSWR(
     ready ? "/analytics/overview" : null,
     fetcher,
-    { refreshInterval: 30000 },
+    { refreshInterval: 30000, shouldRetryOnError },
   );
 
-  const { data: usage, error: usageError, isLoading: usageLoading } = useSWR(
+  const { data: usage, error: usageError, isLoading: usageLoading, mutate: refreshUsage } = useSWR(
     ready ? "/analytics/usage" : null,
     fetcher,
-    { refreshInterval: 60000 },
+    { refreshInterval: 60000, shouldRetryOnError },
   );
 
-  const { data: conversations, error: conversationsError, isLoading: conversationsLoading } = useSWR(
+  const { data: conversations, error: conversationsError, isLoading: conversationsLoading, mutate: refreshConversations } = useSWR(
     ready ? "/analytics/conversations" : null,
     fetcher,
-    { refreshInterval: 30000 },
+    { refreshInterval: 30000, shouldRetryOnError },
   );
 
-  const { data: documents, error: documentsError, isLoading: documentsLoading } = useSWR(
+  const { data: documents, error: documentsError, isLoading: documentsLoading, mutate: refreshDocuments } = useSWR(
     ready ? "/analytics/documents" : null,
     fetcher,
-    { refreshInterval: 60000 },
+    { refreshInterval: 60000, shouldRetryOnError },
   );
 
-  const { data: health, error: healthError, isLoading: healthLoading } = useSWR(
+  const { data: health, error: healthError, isLoading: healthLoading, mutate: refreshHealth } = useSWR(
     ready ? "/analytics/health" : null,
     fetcher,
-    { refreshInterval: 300000 },
+    { refreshInterval: 300000, shouldRetryOnError },
   );
 
   return {
@@ -64,6 +66,8 @@ export function useAnalytics() {
       conversationsLoading ||
       documentsLoading ||
       healthLoading,
+    error: overviewError || usageError || conversationsError || documentsError || healthError,
+    retry: () => Promise.allSettled([refreshOverview(), refreshUsage(), refreshConversations(), refreshDocuments(), refreshHealth()]),
     isError: Boolean(
       ready &&
         (overviewError || usageError || conversationsError || documentsError || healthError),

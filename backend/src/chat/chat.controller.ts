@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Logger, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { CurrentTenant } from '../auth/decorators/current-tenant.decorator';
@@ -79,16 +79,31 @@ export class ChatController {
           res.end();
         },
         onError: (error) => {
-          this.logger.error(`Stream error: ${error.message}`);
-          sendEvent({ type: 'error', message: error.message });
+          const failure = this.safeStreamError(error);
+          this.logger.warn('Chat stream ended: ' + failure.code);
+          sendEvent(failure);
           res.end();
         },
       });
     } catch (error) {
-      this.logger.error(`Stream caught error: ${error.message}`);
-      sendEvent({ type: 'error', message: error.message });
+      const failure = this.safeStreamError(error);
+      this.logger.warn('Chat stream ended: ' + failure.code);
+      sendEvent(failure);
       res.end();
     }
+  }
+
+  private safeStreamError(error: unknown): { type: 'error'; status: number; code: string } {
+    if (error instanceof HttpException) {
+      const response = error.getResponse();
+      const code = typeof response === 'object' && 'code' in response ? response.code : undefined;
+      if (code === 'NO_DOCUMENTS' || code === 'NO_READY_DOCUMENTS') return { type: 'error', status: 422, code };
+      if (error.getStatus() === 429) return { type: 'error', status: 429, code: 'AI_RATE_LIMIT' };
+      if ([400, 404].includes(error.getStatus())) return { type: 'error', status: error.getStatus(), code: 'INVALID_INQUIRY' };
+    }
+    const status = (error as { status?: number; statusCode?: number })?.status ?? (error as { statusCode?: number })?.statusCode;
+    if (status === 429) return { type: 'error', status: 429, code: 'AI_RATE_LIMIT' };
+    return { type: 'error', status: 503, code: 'AI_PROVIDER_UNAVAILABLE' };
   }
 
   @Get('conversations')

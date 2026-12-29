@@ -11,6 +11,8 @@ const UsageCharts = dynamic(() => import('@/components/analytics/UsageCharts').t
 import { InsightsGrid } from '@/components/analytics/InsightsGrid';
 import { KnowledgeHealth } from '@/components/analytics/KnowledgeHealth';
 import { AlertCircle, RefreshCcw } from 'lucide-react';
+import Link from "next/link";
+import { apiFailure, knowledgeState } from "@/lib/api-errors";
 
 export default function AnalyticsPage() {
   const { 
@@ -20,29 +22,32 @@ export default function AnalyticsPage() {
     documents, 
     health, 
     isLoading, 
-    isError 
+    isError, error, retry
   } = useAnalytics();
 
   if (isError) {
+    const failure = apiFailure(error);
     return (
-      <div className="flex h-[80vh] flex-col items-center justify-center gap-4 text-center">
+      <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
         <div className="rounded-full bg-rose-500/10 p-4">
           <AlertCircle className="size-8 text-rose-500" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-foreground">Failed to load analytics</h2>
-          <p className="text-muted-foreground">Please check your connection or try again later.</p>
+          <h2 className="text-xl font-bold text-foreground">{failure.title}</h2>
+          <p className="max-w-lg text-muted-foreground">{failure.detail}</p>
         </div>
-        <button 
-          onClick={() => window.location.reload()}
+        {failure.retryable && <button
+          onClick={() => void retry()}
           className="flex items-center gap-2 rounded-[2px] bg-muted px-4 py-2 text-sm font-medium transition-colors hover:bg-muted/80"
         >
           <RefreshCcw className="size-4" />
           Retry
-        </button>
+        </button>}
       </div>
     );
   }
+
+  const state = !isLoading ? knowledgeState(health) : "unknown";
 
   return (
     <div className="flex flex-col gap-8 p-6 lg:p-8 font-sans">
@@ -56,6 +61,13 @@ export default function AnalyticsPage() {
         </motion.div>
       </header>
 
+      {(state === "no-documents" || state === "not-ready") && (
+        <aside className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5" aria-live="polite">
+          <h2 className="text-lg font-semibold text-foreground">{state === "no-documents" ? "Your knowledge base is empty" : "Your sources are not ready yet"}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{state === "no-documents" ? "Upload your first document to start measuring coverage and generating evidence-backed answers." : "Check document indexing and resolve any ingestion failures before relying on knowledge analytics."}</p>
+          <Link className="mt-3 inline-block text-sm font-semibold text-[#C9A227] underline" href="/dashboard/documents">Open Knowledge Vault</Link>
+        </aside>
+      )}
       {/* Main Grid Layout */}
       <div className="flex flex-col gap-8">
         {/* KPI Row */}
@@ -65,7 +77,7 @@ export default function AnalyticsPage() {
         <UsageCharts data={usage} isLoading={isLoading} />
 
         {/* Health Section */}
-        <KnowledgeHealth data={health} isLoading={isLoading} />
+        {state === "ready" && <KnowledgeHealth data={health} isLoading={isLoading} />}
 
         {/* Insights Row */}
         <InsightsGrid 

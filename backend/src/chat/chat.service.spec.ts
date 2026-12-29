@@ -9,6 +9,7 @@ describe('ChatService', () => {
   let aiService: jest.Mocked<Pick<AiService, 'generateResponse' | 'estimateTokens'>>;
   let ragService: jest.Mocked<Pick<RagService, 'retrieve'>>;
   let prisma: {
+    document: { count: jest.Mock };
     conversation: {
       create: jest.Mock;
       findFirst: jest.Mock;
@@ -55,6 +56,7 @@ describe('ChatService', () => {
     };
 
     prisma = {
+      document: { count: jest.fn().mockResolvedValue(1) },
       conversation: {
         create: jest.fn().mockResolvedValue({ id: 'conversation-1' }),
         findFirst: jest.fn(),
@@ -93,6 +95,23 @@ describe('ChatService', () => {
   });
 
   // ─── sendMessage ────────────────────────────────────────────────────────────
+
+  it('does not call retrieval or AI if the workspace contains no documents', async () => {
+    prisma.document.count.mockResolvedValue(0);
+    await expect(service.sendMessage({tenantId:'tenant-A',userId:'user-A',message:'question'})).rejects.toMatchObject({status:422,response:{code:'NO_DOCUMENTS'}});
+    expect(ragService.retrieve).not.toHaveBeenCalled();
+    expect(aiService.generateResponse).not.toHaveBeenCalled();
+    expect(prisma.conversation.create).not.toHaveBeenCalled();
+    expect(prisma.document.count).toHaveBeenCalledWith({where:{tenantId:'tenant-A'}});
+  });
+  it('reports ingestion pending or failed as a distinct state', async () => {
+    prisma.document.count.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    const onError=jest.fn(), onDone=jest.fn(), onToken=jest.fn();
+    await service.streamMessage({tenantId:'tenant-A',userId:'user-A',message:'question',onError,onDone,onToken});
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({status:422,response:expect.objectContaining({code:'NO_READY_DOCUMENTS'})}));
+    expect(ragService.retrieve).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
 
   it('creates a conversation with select, calls AI, saves both messages, tracks usage, and returns the response', async () => {
     const result = await service.sendMessage({

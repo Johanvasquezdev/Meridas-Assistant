@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   UnauthorizedException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -90,6 +91,13 @@ export class ClerkAuthGuard implements CanActivate {
           e.message === 'Workspace enrollment required' ? 'workspace-enrollment-required' :
         stage;
       this.logger.warn('Clerk authorization rejected: ' + diagnostic);
+      if (diagnostic === 'workspace-enrollment-required') {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'WORKSPACE_ENROLLMENT_REQUIRED',
+          message: 'Your signed-in account has not been assigned to a workspace.',
+        });
+      }
       throw new UnauthorizedException('Authentication failed');
     }
   }

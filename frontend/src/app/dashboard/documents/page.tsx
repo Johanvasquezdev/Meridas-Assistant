@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useApi } from "@/hooks/use-api";
+import { apiFailure, type ApiFailure } from "@/lib/api-errors";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,7 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [loadError, setLoadError] = useState<ApiFailure | null>(null);
 
   // ── UI state ──
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
@@ -92,8 +94,10 @@ export default function DocumentsPage() {
         else setIsSyncing(true);
         const res = await api.get<SourceDocument[]>("/documents");
         setDocuments(res.data);
-      } catch {
-        if (!silent) toast("Failed to load knowledge base.");
+        setLoadError(null);
+      } catch (err) {
+        setDocuments([]);
+        setLoadError(apiFailure(err));
       } finally {
         setIsLoading(false);
         setIsSyncing(false);
@@ -535,17 +539,23 @@ export default function DocumentsPage() {
       </AnimatePresence>
 
       {/* ── 4. Upload zone ── */}
-      <div ref={uploadZoneRef}>
+      {!loadError && <div ref={uploadZoneRef}>
         <UploadZone
           uploadQueue={uploadQueue}
           onFiles={handleFiles}
           onRetryFile={retryUpload}
           onDismissFile={dismissUpload}
         />
-      </div>
+      </div>}
 
       {/* ── 5. Document library ── */}
-      {isLoading && documents.length === 0 ? (
+      {loadError ? (
+        <div role="alert" className="rounded-lg border border-rose-500/30 p-6 text-center">
+          <h2 className="text-lg font-semibold">{loadError.title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{loadError.detail}</p>
+          {loadError.retryable && <button type="button" onClick={() => void loadDocuments()} className="mt-3 rounded border border-white/15 px-3 py-2 text-sm">Retry</button>}
+        </div>
+      ) : isLoading && documents.length === 0 ? (
         <div className="flex h-56 flex-col items-center justify-center gap-4">
           <Loader2 className="size-8 animate-spin text-[#C9A227]" />
           <p className="font-sans text-xs text-[#8C8A94]">
