@@ -1,0 +1,30 @@
+name: Authentication regression gates
+on:
+  push:
+    paths:
+      - "frontend/**"
+      - "backend/src/auth/**"
+      - "package-lock.json"
+      - ".github/workflows/auth-regression.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "backend/src/auth/**"
+      - "package-lock.json"
+      - ".github/workflows/auth-regression.yml"
+permissions:
+  contents: read
+jobs:
+  auth-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run test --workspace frontend
+      - run: npm run prisma:generate --workspace backend
+      - run: npm run test --workspace backend -- --runInBand

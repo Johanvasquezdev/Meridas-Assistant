@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { verifyToken } from '@clerk/backend';
 import { ClerkAuthGuard } from './clerk-auth.guard';
 
@@ -44,5 +45,36 @@ describe('production Clerk workspace isolation', () => {
     const guard = new ClerkAuthGuard(config as any, prisma as any);
     await expect(guard.canActivate(request().context as any)).rejects.toThrow('Authentication failed');
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('logs only a safe origin rejection reason without token or provider message', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      verify.mockRejectedValue({ reason: 'token-invalid-authorized-parties', message: 'sensitive-provider-detail' });
+      const prisma = { user: { findUnique: jest.fn(), create: jest.fn() } };
+      const guard = new ClerkAuthGuard(config as any, prisma as any);
+      await expect(guard.canActivate(request().context as any)).rejects.toThrow('Authentication failed');
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('Clerk authorization rejected: token-origin-not-allowed');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('sensitive-provider-detail');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('synthetic');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('distinguishes a verified but unenrolled Clerk subject without creating a workspace', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      verify.mockResolvedValue({ sub: 'unmapped-private-subject', azp: origin });
+      const prisma = { user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() } };
+      const guard = new ClerkAuthGuard(config as any, prisma as any);
+      await expect(guard.canActivate(request().context as any)).rejects.toThrow('Authentication failed');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('Clerk authorization rejected: workspace-enrollment-required');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('unmapped-private-subject');
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

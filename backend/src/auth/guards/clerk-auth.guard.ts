@@ -43,17 +43,20 @@ export class ClerkAuthGuard implements CanActivate {
       throw new UnauthorizedException('Clerk is not configured');
     }
 
+    let stage = 'configuration';
     try {
       const production = this.config.get<string>('NODE_ENV') === 'production';
       const origins = (this.config.get<string>('CLERK_AUTHORIZED_PARTIES') || this.config.get<string>('FRONTEND_URL') || '').split(',').map(value => value.trim()).filter(Boolean);
       if (production && origins.length === 0) {
         throw new UnauthorizedException('Clerk authorized parties are not configured');
       }
+      stage = 'token-verification';
       const verified = await verifyToken(token, {
         secretKey,
         clockSkewInMs: 5000,
         ...(origins.length ? { authorizedParties: origins } : {}),
       });
+      stage = 'origin-validation';
       if (production && (!verified.azp || !origins.includes(String(verified.azp)))) {
         throw new UnauthorizedException('Unauthorized token origin');
       }
@@ -64,6 +67,7 @@ export class ClerkAuthGuard implements CanActivate {
       }
 
       const email = typeof verified.email === 'string' ? verified.email : undefined;
+      stage = 'workspace-resolution';
       const tenantId = await this.resolveTenantId(userId);
 
       request.user = {
@@ -75,7 +79,17 @@ export class ClerkAuthGuard implements CanActivate {
 
       return true;
     } catch (e) {
-      this.logger.warn('Authentication or workspace resolution failed');
+      const reason = (e as { reason?: unknown })?.reason;
+      // Stable reason codes for operators, without tokens, emails, user IDs,
+      // tenant IDs or raw provider error messages.
+      const diagnostic =
+        reason === 'token-invalid-authorized-parties' ? 'token-origin-not-allowed' :
+        reason === 'token-expired' ? 'token-expired' :
+        reason === 'token-invalid-issuer' ? 'token-issuer-invalid' :
+        stage === 'workspace-resolution' && e instanceof UnauthorizedException &&
+          e.message === 'Workspace enrollment required' ? 'workspace-enrollment-required' :
+        stage;
+      this.logger.warn('Clerk authorization rejected: ' + diagnostic);
       throw new UnauthorizedException('Authentication failed');
     }
   }

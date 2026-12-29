@@ -10,7 +10,7 @@ ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ARG NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 ARG NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY NEXT_PUBLIC_CLERK_SIGN_IN_URL=$NEXT_PUBLIC_CLERK_SIGN_IN_URL NEXT_PUBLIC_CLERK_SIGN_UP_URL=$NEXT_PUBLIC_CLERK_SIGN_UP_URL NEXT_TELEMETRY_DISABLED=1
-RUN npm run build --workspace frontend && chown -R node:node /app/frontend/.next
+RUN npm run test --workspace frontend && npm run build --workspace frontend && chown -R node:node /app/frontend/.next
 ENV NODE_ENV=production
 WORKDIR /app/frontend
 USER node

@@ -5,20 +5,8 @@ const api = axios.create({
   headers: {},
 });
 
-// Response interceptor to handle errors
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Clerk handles auth redirects via middleware,
-      // but if a 401 slips through, redirect to sign-in
-      if (typeof window !== 'undefined') {
-        window.location.href = '/sign-in';
-      }
-    }
-    return Promise.reject(error);
-  }
-);
+// Clerk middleware owns navigation for signed-out users. API authorization
+// failures must reject to the caller instead of reloading a signed-in page.
 
 /**
  * Sets the authorization header for all subsequent API requests.

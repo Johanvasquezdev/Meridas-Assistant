@@ -6,7 +6,7 @@ COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
 RUN npm ci --workspace backend --include-workspace-root=false
 COPY --chown=node:node backend/ backend/
-RUN npm run prisma:generate --workspace backend && npm run build --workspace backend
+RUN npm run prisma:generate --workspace backend && npm run test --workspace backend -- --runInBand && npm run build --workspace backend
 ENV NODE_ENV=production
 WORKDIR /app/backend
 USER node

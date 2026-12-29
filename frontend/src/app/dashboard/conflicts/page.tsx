@@ -96,6 +96,7 @@ export default function ConflictsPage() {
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
   // Adjudication Dialog State
@@ -117,6 +118,7 @@ export default function ConflictsPage() {
     try {
       if (showRefreshing) setIsRefreshing(true);
       else setIsLoading(true);
+      setLoadError(null);
 
       const [conflictsRes, healthRes] = await Promise.all([
         api.get<ConflictItem[]>("/conflicts"),
@@ -126,8 +128,14 @@ export default function ConflictsPage() {
       setConflicts(conflictsRes.data);
       setHealthSummary(healthRes.data);
     } catch (err: any) {
-      console.error("Failed to load conflict data", err);
-      toast("Unable to synchronize conflict desk.");
+      const message =
+        err?.response?.status === 401 || err?.response?.status === 403
+          ? "Your session is not authorized to read this workspace. Sign out and back in, or ask your administrator to verify your workspace enrollment."
+          : "Unable to synchronize the conflict desk. Please retry.";
+      setHealthSummary(null);
+      setConflicts([]);
+      setLoadError(message);
+      console.error("Failed to load conflict data", err?.response?.status ?? "network");
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -230,7 +238,7 @@ export default function ConflictsPage() {
               <AlertTriangle className="size-4 text-amber-400" />
             </div>
             <div className="mt-2 text-2xl font-bold font-sans text-[#F7F3EA]">
-              {healthSummary?.activeConflicts ?? 0}
+              {healthSummary?.activeConflicts ?? "—"}
             </div>
             <div className="font-sans text-[11px] text-[#8C8A94] mt-0.5">
               Requires review
@@ -245,10 +253,10 @@ export default function ConflictsPage() {
               <FileText className="size-4 text-[#C9A227]" />
             </div>
             <div className="mt-2 text-2xl font-bold font-sans text-[#F7F3EA]">
-              {healthSummary?.totalSources ?? 0}
+              {healthSummary?.totalSources ?? "—"}
             </div>
             <div className="font-sans text-[11px] text-[#8C8A94] mt-0.5">
-              {healthSummary?.totalVersions ?? 0} active versions
+              {healthSummary?.totalVersions ?? "—"} active versions
             </div>
           </div>
 
@@ -260,7 +268,7 @@ export default function ConflictsPage() {
               <Clock className="size-4 text-[#9E1B32]" />
             </div>
             <div className="mt-2 text-2xl font-bold font-sans text-[#9E1B32]">
-              {healthSummary?.staleVersions ?? 0}
+              {healthSummary?.staleVersions ?? "—"}
             </div>
             <div className="font-sans text-[11px] text-[#8C8A94] mt-0.5">
               Superseded policies
@@ -275,7 +283,7 @@ export default function ConflictsPage() {
               <Lock className="size-4 text-emerald-400" />
             </div>
             <div className="mt-2 text-2xl font-bold font-sans text-emerald-400">
-              {healthSummary?.recentAuditEvents ?? 0}
+              {healthSummary?.recentAuditEvents ?? "—"}
             </div>
             <div className="font-sans text-[11px] text-[#8C8A94] mt-0.5">
               Logged in history
@@ -311,7 +319,7 @@ export default function ConflictsPage() {
           </div>
 
           <div className="font-sans text-xs text-[#8C8A94]">
-            Showing {filteredConflicts.length} of {conflicts.length} recorded items
+            {loadError ? "Conflict data unavailable" : !healthSummary ? "Loading conflict data..." : "Showing " + filteredConflicts.length + " of " + conflicts.length + " recorded items"}
           </div>
         </div>
 
@@ -340,12 +348,21 @@ export default function ConflictsPage() {
         )}
 
         {/* Conflicts List */}
-        {isLoading ? (
+        {isLoading || (isRefreshing && !healthSummary) ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <RefreshCw className="size-6 text-[#C9A227] animate-spin" />
             <span className="font-mono text-xs text-[#8C8A94] uppercase tracking-wider">
               Querying Knowledge Consistency Engine...
             </span>
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="flex flex-col items-center justify-center rounded-[16px] border border-amber-500/30 bg-[#1C1B20]/40 py-16 px-6 text-center space-y-4">
+            <AlertTriangle className="size-8 text-amber-400" aria-hidden="true" />
+            <h3 className="text-base font-semibold text-[#F7F3EA]">Conflict desk unavailable</h3>
+            <p className="text-sm text-[#8C8A94] max-w-md">{loadError}</p>
+            <button type="button" disabled={isRefreshing} onClick={() => fetchData(true)} className="rounded-[8px] border border-[#C9A227]/40 px-4 py-2 text-sm text-[#F7F3EA] hover:bg-[#C9A227]/10 disabled:opacity-50">
+              Retry
+            </button>
           </div>
         ) : filteredConflicts.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-[16px] border border-white/10 bg-[#1C1B20]/40 py-20 text-center space-y-3">
