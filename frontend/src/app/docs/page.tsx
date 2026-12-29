@@ -3,18 +3,18 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { MeridasLogo } from '@/components/brand/MeridasLogo';
-import ApiReferencePage from '../dashboard/api-reference/page';
+import ApiReferenceContent from '@/components/docs/ApiReferenceContent';
 
 export default function PublicDocsPage() {
   return (
     <div className="min-h-screen bg-[#151417] text-[#F7F3EA] font-sans selection:bg-[#9E1B32]/40 selection:text-[#F7F3EA]">
       {/* Top Global Header */}
-      <header className="border-b border-[#2A2832] bg-[#151417]/90 backdrop-blur-xl sticky top-0 z-40 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+      <header className="border-b border-[#2A2832] bg-[#151417]/90 backdrop-blur-xl sticky top-0 z-40 px-4 sm:px-6 py-3 sm:py-4">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2">
             <MeridasLogo size="sm" withTagline={true} />
           </Link>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <Link
               href="/"
               className="flex items-center gap-1.5 font-mono text-xs text-[#8C8A94] hover:text-[#C9A227] transition-colors"
@@ -34,7 +34,7 @@ export default function PublicDocsPage() {
 
       {/* Main Documentation Portal */}
       <main className="pb-24">
-        <ApiReferencePage />
+        <ApiReferenceContent />
       </main>
     </div>
   );

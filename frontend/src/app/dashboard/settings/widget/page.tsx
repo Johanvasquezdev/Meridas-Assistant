@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useApi } from '@/hooks/use-api';
+import { apiFailure, type ApiFailure } from '@/lib/api-errors';
 import { 
   Settings, 
   Palette, 
@@ -35,6 +36,7 @@ export default function WidgetSettingsPage() {
   const api = useApi();
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ApiFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const { show: toast } = useToast();
@@ -44,6 +46,8 @@ export default function WidgetSettingsPage() {
   }, []);
 
   const fetchData = async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [configRes] = await Promise.all([
         api.get('/widget-admin/config'),
@@ -53,16 +57,8 @@ export default function WidgetSettingsPage() {
 
     } catch (err) {
       console.error('Failed to fetch widget settings', err);
-      // Fallback configuration if unseeded
-      setConfig({
-        primaryColor: '#9E1B32',
-        position: 'bottom-right',
-        placeholder: 'Query verified operational directives...',
-        title: 'Meridas assistant',
-        welcomeMessage: 'Hello. I am the Meridas assistant. Ask about your organization\'s policies, SOPs, and operating procedures.',
-        isEnabled: true,
-        allowedOrigins: [],
-      });
+      setConfig(null);
+      setLoadError(apiFailure(err));
     } finally {
       setLoading(false);
     }
@@ -72,13 +68,21 @@ export default function WidgetSettingsPage() {
     if (!config) return;
     setSaving(true);
     try {
-      await api.put('/widget-admin/config', config);
+      const payload: WidgetConfig = {
+        primaryColor: config.primaryColor,
+        position: config.position,
+        placeholder: config.placeholder,
+        title: config.title,
+        welcomeMessage: config.welcomeMessage,
+        isEnabled: config.isEnabled,
+        allowedOrigins: config.allowedOrigins,
+      };
+      await api.put('/widget-admin/config', payload);
       toast('Widget configuration updated successfully');
       
-      // Refresh the widget instance
-      window.location.reload();
+      await fetchData();
     } catch (err) {
-      toast('Failed to save widget configuration');
+      toast(apiFailure(err).detail);
     } finally {
       setSaving(false);
     }
@@ -92,8 +96,22 @@ export default function WidgetSettingsPage() {
     );
   }
 
+  if (loadError || !config) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div role="alert" className="mx-auto max-w-xl rounded-[14px] border border-[#2A2832] bg-[#1C1B20] p-6 space-y-4">
+          <h1 className="font-semibold text-[#F7F3EA]">{loadError?.title ?? 'Widget configuration unavailable'}</h1>
+          <p className="text-sm text-[#A5A3AD]">{loadError?.detail ?? 'No configuration was returned.'}</p>
+          {loadError?.retryable && <button type="button" onClick={() => void fetchData()} className="rounded-[8px] border border-[#C9A227]/40 px-3 py-2 text-[#DFB943]">Retry</button>}
+          <Link href="/dashboard/api-reference#widget" className="block text-sm text-[#DFB943] underline">Read the secure widget integration guide</Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-6xl mx-auto p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="chat-scrollbar min-h-0 flex-1 w-full min-w-0 overflow-y-auto overflow-x-hidden">
+    <div className="max-w-6xl mx-auto w-full min-w-0 px-4 py-6 sm:p-8 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#2A2832] pb-6">
         <div>
           <div className="flex items-center gap-2 text-[#C9A227] mb-1">
@@ -102,7 +120,7 @@ export default function WidgetSettingsPage() {
           </div>
           <h1 className="text-3xl font-bold text-[#F7F3EA] tracking-tight">Website Chat Widget</h1>
           <p className="text-[#8C8A94] mt-1 text-sm">
-            Embed the Meridas assistant on your company website, internal wiki, or portal.
+            Configure appearance for a trusted internal portal integration. Never expose a workspace key in browser code.
           </p>
         </div>
         <button
@@ -216,19 +234,20 @@ export default function WidgetSettingsPage() {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-[#F7F3EA]">Browser Embedding</h2>
-                <p className="text-xs text-[#8C8A94]">Requires a separate scoped widget credential.</p>
+                <p className="text-xs text-[#8C8A94]">Use a trusted host server and its existing user authorization.</p>
               </div>
             </div>
             <div className="p-6 space-y-4">
               <p className="text-xs text-[#8C8A94] leading-relaxed">
-                Browser embedding is unavailable in this release pending a scoped widget credential. Keep workspace ingress API keys server-side.
+                Direct public script embedding is not enabled. Use the API reference’s authenticated same-origin host-server example: it includes environment configuration, a secure proxy route, and browser markup.
               </p>
               <div className="flex items-start gap-3 p-4 bg-[#151417] border border-[#C9A227]/30 rounded-[10px]">
                 <ShieldCheck className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#8C8A94] leading-relaxed">
-                  <strong className="text-[#F7F3EA]">Cryptographic Boundary:</strong> Do not publish your workspace ingress key in a browser or public configuration.
+                  <strong className="text-[#F7F3EA]">Cryptographic Boundary:</strong> Do not publish your workspace ingress key in a browser or public configuration. Saved origins are not an authorization guarantee.
                 </p>
               </div>
+              <Link href="/dashboard/api-reference#widget" className="inline-flex items-center gap-2 text-sm font-semibold text-[#DFB943] underline">Open the full integration guide <ExternalLink size={14} /></Link>
             </div>
           </div>
         </div>
@@ -241,11 +260,10 @@ export default function WidgetSettingsPage() {
                 <div className="p-1.5 bg-[#9E1B32]/15 border border-[#C9A227]/30 rounded-[6px]">
                   <Eye className="w-4 h-4 text-[#C9A227]" />
                 </div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-[#F7F3EA]">Live Console Preview</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider text-[#F7F3EA]">Appearance Preview</h2>
               </div>
               <div className="flex items-center gap-2">
-                <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="text-[10px] text-emerald-400 font-mono font-bold uppercase tracking-wider">Active</span>
+                <span className={"text-[10px] font-mono font-bold uppercase tracking-wider " + (config.isEnabled ? "text-emerald-400" : "text-[#DFB943]")}>{config.isEnabled ? 'Enabled' : 'Disabled'}</span>
               </div>
             </div>
             
@@ -255,7 +273,7 @@ export default function WidgetSettingsPage() {
                   <Compass className="w-6 h-6 text-[#C9A227]" />
                 </div>
                 <p className="text-xs text-[#8C8A94] max-w-[200px] mx-auto leading-relaxed">
-                  The active widget is docked in the lower corner of this viewport.
+                  Appearance configuration preview. A live widget requires installation in a trusted host.
                 </p>
               </div>
               
@@ -288,7 +306,7 @@ export default function WidgetSettingsPage() {
               Query MERIDAS programmatically from Python, Go, Node.js, or enterprise API gateways using our verified Evidence Verification endpoints.
             </p>
             <Link 
-              href="/dashboard/api-reference"
+              href="/dashboard/api-reference#widget"
               className="block text-center w-full py-2.5 bg-[#151417] hover:bg-[#1C1B20] text-[#C9A227] rounded-[8px] text-xs font-sans font-bold uppercase tracking-wider transition-all border border-[#C9A227]/30"
             >
               View API Documentation →
@@ -296,6 +314,7 @@ export default function WidgetSettingsPage() {
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }
