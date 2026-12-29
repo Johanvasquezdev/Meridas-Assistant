@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RagService, RagChunk } from '../rag/rag.service';
@@ -9,6 +10,7 @@ import { AiService, AnswerMode } from '../ai/ai.service';
 import { VerificationService } from '../ai/verification.service';
 import { SearchService, HybridSearchResult } from '../search/search.service';
 import { DocumentsService } from '../documents/documents.service';
+import { ensureKnowledgeReady } from '../documents/knowledge-readiness';
 import { ApiChatDto } from './dto/api-chat.dto';
 import { ApiSearchDto } from './dto/api-search.dto';
 
@@ -110,14 +112,29 @@ export class ApiService {
     const startedAt = Date.now();
     const mode: AnswerMode = dto.mode ?? 'answer';
 
-    // Get or create conversation
+    const message = dto.message.trim();
+    if (!message) throw new BadRequestException('Message is required');
+
+    // Treat IDs supplied by an external client as untrusted. The API key
+    // must be authorized for this tenant's API conversation before any write.
     let conversationId = dto.conversationId;
+    if (conversationId) {
+      const existing = await this.prisma.conversation.findFirst({
+        where: { id: conversationId, tenantId, userId: 'api' },
+        select: { id: true },
+      });
+      if (!existing) throw new NotFoundException('Conversation not found');
+      conversationId = existing.id;
+    }
+
+    await ensureKnowledgeReady(this.prisma, tenantId);
+
     if (!conversationId) {
       const conversation = await this.prisma.conversation.create({
         data: {
           tenantId,
           userId: 'api',
-          title: this.generateTitle(dto.message),
+          title: this.generateTitle(message),
         },
       });
       conversationId = conversation.id;
@@ -129,14 +146,14 @@ export class ApiService {
         tenantId,
         conversationId,
         role: 'user',
-        content: dto.message,
+        content: message,
       },
     });
 
     // RAG + Evidence Verification
-    const context = await this.ragService.retrieve(dto.message, tenantId, RAG_TOP_K);
+    const context = await this.ragService.retrieve(message, tenantId, RAG_TOP_K);
     const verification = await this.verificationService.evaluateEvidenceAndAnswer(
-      dto.message,
+      message,
       context,
       'LOW',
     );
@@ -146,7 +163,7 @@ export class ApiService {
 
     if (verification.decisionState !== 'CANNOT_ESTABLISH' || verification.evaluations.length > 0) {
       const result = await this.aiService.generateResponse({
-        message: dto.message,
+        message,
         context,
         mode,
       });

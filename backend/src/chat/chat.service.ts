@@ -3,11 +3,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 import { AiService, AnswerMode, ConversationMessage } from '../ai/ai.service';
 import { VerificationService } from '../ai/verification.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ensureKnowledgeReady } from '../documents/knowledge-readiness';
 import { RagChunk, RagService } from '../rag/rag.service';
 import { ChatResponseDto } from './dto/chat-response.dto';
 import {
@@ -58,7 +58,7 @@ export class ChatService {
   async sendMessage(input: SendMessageInput): Promise<ChatResponseDto> {
     const message = input.message.trim();
     if (!message) throw new BadRequestException('message is required');
-    await this.ensureKnowledgeReady(input.tenantId);
+    await ensureKnowledgeReady(this.prisma, input.tenantId);
 
     const isNewConversation = !input.conversationId;
 
@@ -149,7 +149,7 @@ export class ChatService {
 
     let conversation: { id: string };
     try {
-      await this.ensureKnowledgeReady(input.tenantId);
+      await ensureKnowledgeReady(this.prisma, input.tenantId);
       conversation = isNewConversation
         ? await this.createConversation(input.tenantId, input.userId)
         : await this.getTenantConversation(
@@ -250,17 +250,6 @@ export class ChatService {
   }
 
   // ─── Conversations list ───────────────────────────────────────────────────
-
-  private async ensureKnowledgeReady(tenantId: string): Promise<void> {
-    const total = await this.prisma.document.count({ where: { tenantId } });
-    if (total === 0) {
-      throw new UnprocessableEntityException({ statusCode: 422, code: 'NO_DOCUMENTS', message: 'Upload documents to the Knowledge Vault before asking a question.' });
-    }
-    const ready = await this.prisma.document.count({ where: { tenantId, status: 'READY' } });
-    if (ready === 0) {
-      throw new UnprocessableEntityException({ statusCode: 422, code: 'NO_READY_DOCUMENTS', message: 'No uploaded documents are ready for evidence retrieval. Check indexing and ingestion status.' });
-    }
-  }
 
   async getConversations(
     tenantId: string,
